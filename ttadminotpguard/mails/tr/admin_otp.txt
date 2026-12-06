@@ -1,0 +1,8 @@
+Merhaba {firstname},
+
+{shop_name} yönetim paneli giriş doğrulama kodunuz: {otp_code}
+Bu kod 5 dakika boyunca geçerlidir.
+İstek IP Adresi: {ip_address}
+
+Bu giriş size ait değilse lütfen parolanızı hemen değiştirin.
+— TT Admin OTP & IP Guard

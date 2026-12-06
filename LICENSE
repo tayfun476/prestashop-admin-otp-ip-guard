@@ -1,0 +1,28 @@
+TT Admin OTP & IP Guard — Açık Kaynak Atıf Lisansı (MIT + Zorunlu İmza Koruma Şartı)
+
+Copyright (c) 2026 Tayfun Taşkın (https://tayfuntaskin.com.tr)
+
+Bu yazılım, kaynak kodları ve derlenmiş paketleri ticari veya kişisel PrestaShop
+projelerinde ÜCRETSİZ olarak kullanılabilir, kopyalanabilir ve dağıtılabilir;
+ANCAK aşağıdaki zorunlu koşulun eksiksiz korunması şarttır:
+
+ZORUNLU İMZA VE ATIF ŞARTI (MANDATORY ATTRIBUTION):
+Modülün yönetim paneli arayüzünde, 2FA OTP doğrulama ekranında, IP erişim kısıtlama
+ekranında, e-posta şablonlarında ve kaynak kod dosya başlıklarında yer alan
+"Geliştirici: Tayfun Taşkın (https://tayfuntaskin.com.tr)" imzası, bağlantısı ve
+telif hakkı bildirimi HİÇBİR KOŞULDA SİLİNEMEZ, GİZLENEMEZ VEYA DEĞİŞTİRİLEMEZ.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in the
+Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, and distribute copies of the Software, subject to the
+following mandatory condition:
+
+The above copyright notice, this permission notice, and all visible developer
+attribution signatures ("Geliştirici: Tayfun Taşkın" / "tayfuntaskin.com.tr") in
+the source files and UI screens MUST remain intact and MUST NOT be removed or
+obscured in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT.

@@ -1,0 +1,8 @@
+Hello {firstname},
+
+Your {shop_name} Back Office verification code is: {otp_code}
+This code is valid for 5 minutes.
+Request IP: {ip_address}
+
+If you did not request this login, please change your password immediately.
+— TT Admin OTP & IP Guard
