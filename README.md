@@ -45,6 +45,19 @@ Tek ekrandan 2FA OTP aktivasyonu, sabit IP/CIDR listesi, tek tıkla mevcut IP ek
 
 ---
 
+---
+
+## Cloudflare / CDN & Reverse Proxy Notu (Gerçek IP Yapılandırması)
+
+Modül, PrestaShop'un `Tools::getRemoteAddr()` davranışına bağlı kalmaz; varsayılan olarak güvenli biçimde `REMOTE_ADDR` kullanır ve Cloudflare / Reverse Proxy kullanan mağazalar için yönetim panelinde opsiyonel **`CF-Connecting-IP` / `X-Forwarded-For`** anahtarı sunar.
+
+Bununla birlikte, **en güvenli üretim mimarisi** gerçek ziyaretçi IP adresini doğrudan web sunucusu katmanında geri yüklemektir:
+- **Apache:** `mod_remoteip` (`RemoteIPHeader CF-Connecting-IP` + yalnızca CDN IP aralıkları için `RemoteIPTrustedProxy`)
+- **Nginx:** `ngx_http_realip_module` (`set_real_ip_from` + `real_ip_header CF-Connecting-IP;`)
+- **OpenLiteSpeed / CyberPanel:** *Server Configuration → General → Use Client IP in Header = Trusted IP Only* + Cloudflare IP aralıklarını *Allowed List* olarak tanımlama.
+
+Web sunucusu katmanında gerçek IP geri yüklendiğinde `REMOTE_ADDR` zaten gerçek yönetici IP'sini taşır ve modüldeki proxy başlığı anahtarını açmanıza gerek kalmaz.
+
 ## Lisans & Kullanım Şartı
 
 Bu modül ticari ve kişisel tüm PrestaShop mağazalarında **tamamen ücretsiz** olarak kullanılabilir. **Tek zorunlu şart:** Modül arayüzünde, doğrulama ekranlarında ve kaynak kod başlıklarında yer alan **`Geliştirici: Tayfun Taşkın (tayfuntaskin.com.tr)`** imzasının silinmemesi ve gizlenmemesidir. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakınız.
