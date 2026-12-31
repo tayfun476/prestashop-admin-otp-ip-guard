@@ -27,12 +27,13 @@ class TtAdminOtpGuard extends Module
     public const CFG_IP_ALLOWLIST = 'TT_OTP_IP_ALLOWLIST';
     public const CFG_TRUST_PROXY  = 'TT_OTP_TRUST_PROXY';
     public const CFG_MAX_ATTEMPTS = 'TT_OTP_MAX_ATTEMPTS';
+    public const CFG_OTP_TIMEOUT  = 'TT_OTP_TIMEOUT_SECONDS';
 
     public function __construct()
     {
         $this->name = 'ttadminotpguard';
         $this->tab = 'administration';
-        $this->version = '1.2.0';
+        $this->version = '1.3.0';
         $this->author = 'Tayfun Taşkın';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -64,6 +65,7 @@ class TtAdminOtpGuard extends Module
         Configuration::updateValue(self::CFG_IP_ALLOWLIST, '');
         Configuration::updateValue(self::CFG_TRUST_PROXY, 0);
         Configuration::updateValue(self::CFG_MAX_ATTEMPTS, 5);
+        Configuration::updateValue(self::CFG_OTP_TIMEOUT, 300);
 
         return $this->registerHook('actionDispatcherBefore')
             && $this->registerHook('actionAdminControllerSetMedia');
@@ -77,10 +79,29 @@ class TtAdminOtpGuard extends Module
         Configuration::deleteByName(self::CFG_IP_ALLOWLIST);
         Configuration::deleteByName(self::CFG_TRUST_PROXY);
         Configuration::deleteByName(self::CFG_MAX_ATTEMPTS);
+        Configuration::deleteByName(self::CFG_OTP_TIMEOUT);
 
         include __DIR__ . '/sql/uninstall.php';
 
         return parent::uninstall();
+    }
+
+    public function getOtpTimeoutSeconds()
+    {
+        $val = (int) Configuration::get(self::CFG_OTP_TIMEOUT);
+        if ($val <= 0) {
+            return 300;
+        }
+        return max(30, min(3600, $val));
+    }
+
+    public function formatTimeoutLabel($seconds)
+    {
+        $seconds = (int) $seconds;
+        if ($seconds % 60 === 0) {
+            return ((int) ($seconds / 60)) . ' dakika';
+        }
+        return $seconds . ' saniye';
     }
 
     private function isEmergencyBypassActive()
@@ -212,7 +233,10 @@ class TtAdminOtpGuard extends Module
             } else {
                 if ($this->sendEmailOtpCode($employee, $empId, $clientIp)) {
                     $otpRow = $this->getOrCreateEmployeeOtpRow($empId);
-                    $infoMsg = $this->l('6 haneli tek kullanımlık doğrulama kodu e-posta adresinize gönderildi (5 dakika geçerlidir).');
+                    $infoMsg = sprintf(
+                        $this->l('6 haneli tek kullanımlık doğrulama kodu e-posta adresinize gönderildi (%s geçerlidir).'),
+                        $this->formatTimeoutLabel($this->getOtpTimeoutSeconds())
+                    );
                 } else {
                     $errorMsg = $this->l('E-posta gönderilemedi. Sunucu SMTP ayarlarını kontrol edin veya Authenticator / Kurtarma Kodu kullanın.');
                 }
@@ -273,11 +297,18 @@ class TtAdminOtpGuard extends Module
                 }
 
                 $this->recordFailedAttempt($empId, $otpRow, (string) $employee->email, $clientIp);
-                $errorMsg = $this->l('Doğrulama kodu geçersiz veya süresi dolmuş.');
+                if (!empty($otpRow['email_otp_hash']) && !empty($otpRow['email_otp_exp']) && time() > (int) $otpRow['email_otp_exp']) {
+                    $errorMsg = $this->l('Doğrulama kodunun süresi doldu. Lütfen yeni kod gönder butonuna tıklayın.');
+                } else {
+                    $errorMsg = $this->l('Doğrulama kodu geçersiz veya süresi dolmuş.');
+                }
             }
         }
 
-        $this->renderOtpChallengePage($employee, $effectiveMethod, $clientIp, $csrf, $returnUrl, $errorMsg, $infoMsg);
+        $remainingSeconds = (!empty($otpRow['email_otp_exp']) && (int) $otpRow['email_otp_exp'] > time())
+            ? ((int) $otpRow['email_otp_exp'] - time())
+            : 0;
+        $this->renderOtpChallengePage($employee, $effectiveMethod, $clientIp, $csrf, $returnUrl, $errorMsg, $infoMsg, $remainingSeconds);
         exit;
     }
 
@@ -298,6 +329,7 @@ class TtAdminOtpGuard extends Module
             $ipEnabled = (int) Tools::getValue(self::CFG_IP_ENABLED);
             $newTrustProxy = (int) Tools::getValue(self::CFG_TRUST_PROXY);
             $maxAttempts = max(3, min(15, (int) Tools::getValue(self::CFG_MAX_ATTEMPTS, 5)));
+            $otpTimeout = max(30, min(3600, (int) Tools::getValue(self::CFG_OTP_TIMEOUT, 300)));
             $rawAllowlist = (string) Tools::getValue(self::CFG_IP_ALLOWLIST);
             $parsedAllowlist = TtOtpIpGuardHelper::parseAllowlist($rawAllowlist);
             $checkIp = TtOtpIpGuardHelper::getClientIp((bool) $newTrustProxy);
@@ -313,6 +345,7 @@ class TtAdminOtpGuard extends Module
                 Configuration::updateValue(self::CFG_IP_ENABLED, $ipEnabled);
                 Configuration::updateValue(self::CFG_TRUST_PROXY, $newTrustProxy);
                 Configuration::updateValue(self::CFG_MAX_ATTEMPTS, $maxAttempts);
+                Configuration::updateValue(self::CFG_OTP_TIMEOUT, $otpTimeout);
                 Configuration::updateValue(self::CFG_IP_ALLOWLIST, implode("\n", $parsedAllowlist));
 
                 if ($otpGlobal) {
@@ -378,6 +411,7 @@ class TtAdminOtpGuard extends Module
             'tt_ip_allowlist' => (string) Configuration::get(self::CFG_IP_ALLOWLIST),
             'tt_trust_proxy' => (int) Configuration::get(self::CFG_TRUST_PROXY),
             'tt_max_attempts' => (int) Configuration::get(self::CFG_MAX_ATTEMPTS) ?: 5,
+            'tt_otp_timeout' => $this->getOtpTimeoutSeconds(),
             'tt_emp_otp_enabled' => (int) $otpRow['otp_enabled'],
             'tt_emp_secret' => (string) $otpRow['totp_secret'],
             'tt_otpauth_uri' => $otpAuthUri,
@@ -526,7 +560,8 @@ class TtAdminOtpGuard extends Module
     {
         $code = TtOtpTotpHelper::generateEmailOtp();
         $hash = password_hash($code, PASSWORD_DEFAULT);
-        $exp = time() + 300;
+        $timeoutSecs = $this->getOtpTimeoutSeconds();
+        $exp = time() + $timeoutSecs;
 
         Db::getInstance()->update('tt_admin_otp_users', [
             'email_otp_hash' => pSQL($hash),
@@ -556,6 +591,7 @@ class TtAdminOtpGuard extends Module
             '{otp_code}' => $code,
             '{ip_address}' => (string) $ip,
             '{shop_name}' => $shopName,
+            '{timeout_label}' => $this->formatTimeoutLabel($timeoutSecs),
         ];
 
         $sent = (bool) Mail::Send(
@@ -620,7 +656,7 @@ class TtAdminOtpGuard extends Module
             . '<p style="font-size:.78rem;opacity:.65;margin-top:20px">TT Admin OTP &amp; IP Guard · Tayfun Taşkın</p></div></body></html>';
     }
 
-    private function renderOtpChallengePage($employee, $method, $clientIp, $csrf, $returnUrl, $errorMsg, $infoMsg)
+    private function renderOtpChallengePage($employee, $method, $clientIp, $csrf, $returnUrl, $errorMsg, $infoMsg, $remainingSeconds = 0)
     {
         http_response_code(200);
         header('Content-Type: text/html; charset=UTF-8');
@@ -630,12 +666,19 @@ class TtAdminOtpGuard extends Module
         $safeEmail  = htmlspecialchars((string) $employee->email, ENT_QUOTES, 'UTF-8');
         $safeIp     = htmlspecialchars($clientIp, ENT_QUOTES, 'UTF-8');
         $safeCsrf   = htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8');
+        $remInt     = max(0, (int) $remainingSeconds);
         $alertHtml  = '';
         if ($errorMsg !== '') {
             $alertHtml .= '<div class="alert err">' . htmlspecialchars($errorMsg, ENT_QUOTES, 'UTF-8') . '</div>';
         }
         if ($infoMsg !== '') {
             $alertHtml .= '<div class="alert ok">' . htmlspecialchars($infoMsg, ENT_QUOTES, 'UTF-8') . '</div>';
+        }
+        $timerHtml = '';
+        if ($remInt > 0) {
+            $mm = str_pad((string) floor($remInt / 60), 2, '0', STR_PAD_LEFT);
+            $ss = str_pad((string) ($remInt % 60), 2, '0', STR_PAD_LEFT);
+            $timerHtml = '<div id="tt-otp-timer" class="timer-pill" data-rem="' . $remInt . '">Kalan geçerlilik süresi: <strong id="tt-otp-clock">' . $mm . ':' . $ss . '</strong></div>';
         }
 
         echo '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -655,11 +698,14 @@ class TtAdminOtpGuard extends Module
             . '.btn:hover{filter:brightness(1.06)}.btn-ghost{background:transparent;border:1px solid rgba(255,255,255,.18);color:#e5def0;margin-top:10px;font-size:.82rem;padding:10px}'
             . '.logout-link{display:block;text-align:center;margin-top:14px;font-size:.8rem;color:#c9bfd4;text-decoration:none}.logout-link:hover{color:#F89C81}'
             . '.meta{margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;font-size:.74rem;color:#9f93ad}'
+            . '.timer-pill{margin:0 0 16px;padding:9px 14px;border-radius:10px;background:rgba(248,156,129,.12);border:1px solid rgba(248,156,129,.35);color:#fde6dc;font-size:.82rem;text-align:center}'
+            . '.timer-pill.expired{background:rgba(239,68,68,.18);border-color:rgba(239,68,68,.45);color:#fecaca}'
             . '</style></head><body><div class="card">'
             . '<span class="eyebrow">TT ADMIN OTP &amp; IP GUARD</span>'
             . '<h1>İki Aşamalı Doğrulama</h1>'
             . '<p class="sub"><strong>' . $safeEmail . '</strong> hesabı için Authenticator uygulamanızdaki 6 haneli kodu veya kurtarma kodunuzu girin.</p>'
             . $alertHtml
+            . $timerHtml
             . '<form method="post" action="' . $gateAction . '" autocomplete="off">'
             . '<input type="hidden" name="tt_otp_action" value="verify_otp">'
             . '<input type="hidden" name="tt_otp_csrf" value="' . $safeCsrf . '">'
@@ -676,6 +722,8 @@ class TtAdminOtpGuard extends Module
             . '</form>'
             . '<a class="logout-link" href="' . $logoutUrl . '">← Çıkış Yap / Farklı Hesapla Giriş</a>'
             . '<div class="meta"><span>IP: ' . $safeIp . '</span><span>Geliştirici: <a href="https://tayfuntaskin.com.tr" target="_blank" rel="noopener" style="color:#F89C81;text-decoration:none">Tayfun Taşkın</a></span></div>'
-            . '</div></body></html>';
+            . '</div>'
+            . '<script>(function(){var box=document.getElementById("tt-otp-timer"),clk=document.getElementById("tt-otp-clock");if(!box||!clk)return;var s=parseInt(box.getAttribute("data-rem")||"0",10);var iv=setInterval(function(){s--;if(s<=0){clearInterval(iv);box.className="timer-pill expired";box.innerHTML="Doğrulama kodunun süresi doldu. Lütfen yeni kod gönderin.";return;}var m=Math.floor(s/60),r=s%60;clk.textContent=(m<10?"0":"")+m+":"+(r<10?"0":"")+r;if(s<=30){box.className="timer-pill expired";}},1000);})();</script>'
+            . '</body></html>';
     }
 }
