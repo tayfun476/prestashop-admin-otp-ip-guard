@@ -89,6 +89,14 @@
       </div>
     </div>
 
+    <div class="form-group">
+      <label class="control-label col-lg-3">{l s='OTP Kod Zaman Aşımı Süresi (Saniye)' mod='ttadminotpguard'}</label>
+      <div class="col-lg-3">
+        <input type="number" name="TT_OTP_TIMEOUT_SECONDS" min="30" max="3600" step="30" value="{$tt_otp_timeout|intval}" class="form-control">
+        <p class="help-block">E-posta OTP kodunun geçerlilik süresi (30 – 3600 sn). Örn: <code>120</code> = 2 dk, <code>300</code> = 5 dk (varsayılan), <code>600</code> = 10 dk. Doğrulama ekranında canlı geri sayım gösterilir.</p>
+      </div>
+    </div>
+
     <div class="panel-footer">
       <button type="submit" name="submitTtOtpSettings" class="btn btn-default pull-right">
         <i class="process-icon-save"></i> Ayarları Kaydet
